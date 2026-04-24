@@ -1,0 +1,234 @@
+# ======================= Clash Meta for Android 配置（US-LA-Reality） =======================
+# 用途：
+# 1) 安卓手机使用，规则模式
+# 2) 行为接近“全局代理”，但仍保留规则模式可控性
+# 3) ChatGPT / Gemini / Telegram / Mixin / OKX / Tuta / YouTube / 1Password / PokePay 优先走代理
+# 4) 只保留极少数本地/局域网直连，最终兜底 MATCH,Proxy
+
+# === 基础 ===
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+# === TUN（安卓上建议开启）===
+tun:
+  enable: true
+  stack: system
+  dns-hijack:
+    - any:53
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: true
+  mtu: 1400
+
+# === Sniffer（提高按域名分流命中率）===
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    TLS:
+      ports:
+        - 443
+        - 8443
+    HTTP:
+      ports:
+        - 80
+        - 8080-8880
+
+# === DNS ===
+dns:
+  enabled: true
+  ipv6: false
+  prefer-h3: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  use-hosts: true
+
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+
+  nameserver:
+    - "https://1.1.1.1/dns-query"
+    - "https://8.8.8.8/dns-query"
+    - "https://cloudflare-dns.com/dns-query"
+
+  fallback:
+    - "https://dns.google/dns-query"
+    - "https://security.cloudflare-dns.com/dns-query"
+
+  fallback-filter:
+    geoip: false
+
+  nameserver-policy:
+    "openai.com": "https://1.1.1.1/dns-query"
+    "*.openai.com": "https://1.1.1.1/dns-query"
+    "chatgpt.com": "https://1.1.1.1/dns-query"
+    "*.chatgpt.com": "https://1.1.1.1/dns-query"
+    "oaiusercontent.com": "https://1.1.1.1/dns-query"
+    "*.oaiusercontent.com": "https://1.1.1.1/dns-query"
+    "ai.com": "https://1.1.1.1/dns-query"
+    "*.ai.com": "https://1.1.1.1/dns-query"
+    "google.com": "https://1.1.1.1/dns-query"
+    "*.google.com": "https://1.1.1.1/dns-query"
+    "googleapis.com": "https://1.1.1.1/dns-query"
+    "*.googleapis.com": "https://1.1.1.1/dns-query"
+    "youtube.com": "https://1.1.1.1/dns-query"
+    "*.youtube.com": "https://1.1.1.1/dns-query"
+    "youtu.be": "https://1.1.1.1/dns-query"
+    "*.youtu.be": "https://1.1.1.1/dns-query"
+    "tuta.com": "https://1.1.1.1/dns-query"
+    "*.tuta.com": "https://1.1.1.1/dns-query"
+    "tutanota.com": "https://1.1.1.1/dns-query"
+    "*.tutanota.com": "https://1.1.1.1/dns-query"
+
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "localhost"
+    - "time.*.com"
+    - "time.*.gov"
+    - "pool.ntp.org"
+    - "*.ntp.org"
+
+# ======================= 节点（Reality） =======================
+proxies:
+  - name: "US-LA-Reality"
+    type: vless
+    server: 38.207.183.249
+    port: 8881
+    uuid: 5dd0fbb2-3aa7-451b-aadc-2c47b601f793
+    network: tcp
+    udp: true
+    tls: true
+    servername: www.cloudflare.com
+    client-fingerprint: chrome
+    packet-encoding: xudp
+    reality-opts:
+      public-key: q6JpIvdlgYF5y1_zLylS9mOdbQUZ1j1a7LdxigYHHEc
+
+# ======================= 分组 =======================
+proxy-groups:
+  - name: Proxy
+    type: select
+    proxies:
+      - US-LA-Reality
+      - AUTO
+      - DIRECT
+
+  - name: AUTO
+    type: url-test
+    url: http://cp.cloudflare.com/generate_204
+    interval: 300
+    tolerance: 50
+    proxies:
+      - US-LA-Reality
+
+# ======================= 规则 =======================
+rules:
+  # ===== 0. 本地与局域网：直连 =====
+  - DOMAIN,localhost,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+
+  # ===== 1. ChatGPT / OpenAI：强制代理 =====
+  - DOMAIN-SUFFIX,openai.com,Proxy
+  - DOMAIN-SUFFIX,chatgpt.com,Proxy
+  - DOMAIN-SUFFIX,oaiusercontent.com,Proxy
+  - DOMAIN-SUFFIX,oaistatic.com,Proxy
+  - DOMAIN-SUFFIX,auth0.com,Proxy
+  - DOMAIN-SUFFIX,intercom.io,Proxy
+  - DOMAIN-SUFFIX,featuregates.org,Proxy
+  - DOMAIN-SUFFIX,ai.com,Proxy
+  - DOMAIN-KEYWORD,openai,Proxy
+  - DOMAIN-KEYWORD,chatgpt,Proxy
+
+  # ===== 2. Google / Gemini / YouTube：强制代理 =====
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - DOMAIN-SUFFIX,googleapis.com,Proxy
+  - DOMAIN-SUFFIX,gstatic.com,Proxy
+  - DOMAIN-SUFFIX,gvt1.com,Proxy
+  - DOMAIN-SUFFIX,gvt2.com,Proxy
+  - DOMAIN-SUFFIX,googlevideo.com,Proxy
+  - DOMAIN-SUFFIX,youtube.com,Proxy
+  - DOMAIN-SUFFIX,youtu.be,Proxy
+  - DOMAIN-SUFFIX,ytimg.com,Proxy
+  - DOMAIN-SUFFIX,withgoogle.com,Proxy
+  - DOMAIN-SUFFIX,gemini.google.com,Proxy
+  - DOMAIN-SUFFIX,ai.google.dev,Proxy
+  - DOMAIN-KEYWORD,google,Proxy
+  - DOMAIN-KEYWORD,youtube,Proxy
+  - DOMAIN-KEYWORD,gemini,Proxy
+
+  # ===== 3. Telegram：强制代理 =====
+  - DOMAIN-SUFFIX,telegram.org,Proxy
+  - DOMAIN-SUFFIX,t.me,Proxy
+  - DOMAIN-SUFFIX,telegra.ph,Proxy
+  - DOMAIN-SUFFIX,telegram.me,Proxy
+  - DOMAIN-SUFFIX,telesco.pe,Proxy
+  - IP-CIDR,91.108.4.0/22,Proxy,no-resolve
+  - IP-CIDR,91.108.8.0/22,Proxy,no-resolve
+  - IP-CIDR,91.108.12.0/22,Proxy,no-resolve
+  - IP-CIDR,91.108.16.0/22,Proxy,no-resolve
+  - IP-CIDR,91.108.56.0/22,Proxy,no-resolve
+  - IP-CIDR,149.154.160.0/20,Proxy,no-resolve
+  - IP-CIDR6,2001:b28:f23d::/48,Proxy,no-resolve
+  - IP-CIDR6,2001:b28:f23f::/48,Proxy,no-resolve
+  - IP-CIDR6,2001:67c:4e8::/48,Proxy,no-resolve
+
+  # ===== 4. Tuta：强制代理 =====
+  - DOMAIN-SUFFIX,tuta.com,Proxy
+  - DOMAIN-SUFFIX,tutanota.com,Proxy
+  - DOMAIN-SUFFIX,tutanota.de,Proxy
+  - DOMAIN-KEYWORD,tuta,Proxy
+  - DOMAIN-KEYWORD,tutanota,Proxy
+
+  # ===== 5. Mixin：强制代理 =====
+  - DOMAIN-SUFFIX,mixin.one,Proxy
+  - DOMAIN-SUFFIX,mixin.network,Proxy
+  - DOMAIN-KEYWORD,mixin,Proxy
+
+  # ===== 6. 欧易 OKX：强制代理 =====
+  - DOMAIN-SUFFIX,okx.com,Proxy
+  - DOMAIN-SUFFIX,okx.cab,Proxy
+  - DOMAIN-SUFFIX,okcoin.com,Proxy
+  - DOMAIN-KEYWORD,okx,Proxy
+  - DOMAIN-KEYWORD,okcoin,Proxy
+
+  # ===== 7. 1Password：强制代理 =====
+  - DOMAIN-SUFFIX,1password.com,Proxy
+  - DOMAIN-SUFFIX,1password.ca,Proxy
+  - DOMAIN-SUFFIX,1password.eu,Proxy
+  - DOMAIN-SUFFIX,1passwordservices.com,Proxy
+  - DOMAIN-KEYWORD,1password,Proxy
+
+  # ===== 8. PokePay：强制代理 =====
+  - DOMAIN-KEYWORD,pokepay,Proxy
+
+  # ===== 9. 其他常见海外服务：代理 =====
+  - DOMAIN-SUFFIX,cloudflare.com,Proxy
+  - DOMAIN-SUFFIX,cloudflare-dns.com,Proxy
+  - DOMAIN-SUFFIX,github.com,Proxy
+  - DOMAIN-SUFFIX,githubusercontent.com,Proxy
+  - DOMAIN-SUFFIX,githubassets.com,Proxy
+  - DOMAIN-SUFFIX,githubstatus.com,Proxy
+  - DOMAIN-SUFFIX,raw.githubusercontent.com,Proxy
+  - DOMAIN-SUFFIX,gist.githubusercontent.com,Proxy
+  - DOMAIN-SUFFIX,api.github.com,Proxy
+
+  # ===== 10. 最终兜底：全部代理 =====
+  - MATCH,Proxy
